@@ -23,6 +23,9 @@ RUN pnpm install --frozen-lockfile
 COPY . .
 
 # Build the application
+# FEV2R_API can be set to point to external data API (e.g., https://fluid-earth.byrd.osu.edu)
+ARG FEV2R_API=""
+ENV FEV2R_API=$FEV2R_API
 ENV NODE_ENV=production
 RUN pnpm build
 
