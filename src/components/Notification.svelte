@@ -26,22 +26,6 @@
   }
 </script>
 
-{#if !dismissed}
-  <div class="wrapper" out:fade={{ duration: 250 }}>
-    <section>
-      <div>
-        Good news! We are working with a partner to continue to offer this service beyond December 2025.
-      </div>
-      <button on:click={action}>
-        View tutorial
-      </button>
-      <button on:click={dismissByUser}>
-        Dismiss
-      </button>
-    </section>
-  </div>
-{/if}
-
 <style>
   div.wrapper {
     padding: 0.75rem;

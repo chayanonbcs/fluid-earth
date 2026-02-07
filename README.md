@@ -77,6 +77,33 @@ pnpm run build
 pnpm run preview
 ```
 
+### Docker
+
+#### Building and running with Docker
+
+```sh
+# Build the Docker image
+docker build -t fluid-earth .
+
+# Run the container
+docker run -p 8080:80 fluid-earth
+```
+
+The application will be available at `http://localhost:8080`.
+
+#### Using Docker Compose
+
+```sh
+# Build and start the container
+docker-compose up -d
+
+# View logs
+docker-compose logs -f
+
+# Stop the container
+docker-compose down
+```
+
 ### Updating local development environment
 
 ```sh

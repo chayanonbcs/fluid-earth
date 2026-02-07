@@ -11,6 +11,8 @@
   export let griddedDomain;
   export let griddedScale;
   export let griddedColormap;
+  export let vectorData = { features: [] };
+  export let administrativeLevel = 'provinces';
 
   export let kioskMode;
 </script>
@@ -38,6 +40,8 @@
       {griddedUnit}
       {griddedScale}
       {griddedColormap}
+      {vectorData}
+      {administrativeLevel}
     />
   {/if}
 </div>

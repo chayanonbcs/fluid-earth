@@ -125,6 +125,12 @@
 
   let backgroundNeedsRedraw;
   // when following variables are updated, redraw
+  $: {
+    console.log('[Map] Reactive statement triggered - vectorData changed');
+    console.log('[Map] vectorData type:', vectorData?.type);
+    console.log('[Map] vectorData features count:', vectorData?.features?.length);
+    console.log('[Map] vectorColors count:', Object.keys(vectorColors || {}).length);
+  }
   $: projectionUniforms,
       zoom,
       griddedData,

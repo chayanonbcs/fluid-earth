@@ -74,10 +74,18 @@ export default class MapBackground {
   }
 
   set vectorData(d) {
+    console.log('[MapBackground] vectorData setter called, data type:', d?.type);
+    console.log('[MapBackground] Is FeatureCollection?', d?.type === 'FeatureCollection');
+    console.log('[MapBackground] Features count:', d?.features?.length);
+    console.log('[MapBackground] Current buffers count:', Object.keys(this._buffers.vectors).length);
+    
     Object.values(this._buffers.vectors).forEach(vector =>  {
       this._gl.deleteBuffer(vector.indices);
     });
     this._buffers.vectors = this._createVectorBuffers(d);
+    
+    console.log('[MapBackground] New buffers count:', Object.keys(this._buffers.vectors).length);
+    console.log('[MapBackground] Buffer names:', Object.keys(this._buffers.vectors).slice(0, 10));
   }
 
   drawGriddedData(sharedUniforms) {
@@ -134,8 +142,58 @@ export default class MapBackground {
   _createVectorBuffers(data) {
     let buffers = {};
 
-    for (const [name, obj] of Object.entries(data.objects)) {
-      buffers[name] = createBufferInfoFromTopojson(this._gl, data, obj);
+    // Check if data is TopoJSON (has 'objects' and 'arcs' properties) or GeoJSON (has 'type' and 'features')
+    const isTopoJSON = data.objects && data.arcs;
+    const isGeoJSON = data.type === 'FeatureCollection' && Array.isArray(data.features);
+
+    if (isTopoJSON) {
+      // Handle TopoJSON format
+      for (const [name, obj] of Object.entries(data.objects)) {
+        buffers[name] = createBufferInfoFromTopojson(this._gl, data, obj);
+      }
+    } else if (isGeoJSON) {
+      // Handle GeoJSON format - group features by a property or use index
+      // IMPORTANT: The naming logic here must match the naming logic in App.svelte fetchVectorData()
+      // NOTE: Check more specific properties first (districts/subdistricts) before provinces,
+      // because districts and subdistricts also have pro_en property
+      // NOTE: Use codes or combined names to ensure uniqueness (districts/subdistricts can have same names)
+      for (let i = 0; i < data.features.length; i++) {
+        const feature = data.features[i];
+        // Use different property names based on the file type (must match App.svelte)
+        let name;
+        if (feature.properties?.tam_code || feature.properties?.tam_en) {
+          // Subdistricts file - check first because subdistricts have all three properties
+          const tamName = feature.properties.tam_en || feature.properties.tam_th || '';
+          const ampName = feature.properties.amp_en || '';
+          const proName = feature.properties.pro_en || '';
+          const tamCode = feature.properties.tam_code || '';
+          // Use code if available, otherwise combine all names
+          name = tamCode || (proName && ampName && tamName ? `${proName}_${ampName}_${tamName}` : tamName) || feature.id || `feature_${i}`;
+        } else if (feature.properties?.amp_code || feature.properties?.amp_en) {
+          // Districts file - check second because districts have both amp_en and pro_en
+          const ampName = feature.properties.amp_en || feature.properties.amp_th || '';
+          const proName = feature.properties.pro_en || '';
+          const ampCode = feature.properties.amp_code || '';
+          // Use code if available, otherwise combine province + district name
+          name = ampCode || (proName && ampName ? `${proName}_${ampName}` : ampName) || feature.id || `feature_${i}`;
+        } else if (feature.properties?.pro_en) {
+          // Provinces file - check last because it's the least specific
+          name = feature.properties.pro_en || feature.properties.pro_th || feature.id || `feature_${i}`;
+        } else {
+          // Fallback
+          name = feature.id || feature.properties?.name || `feature_${i}`;
+        }
+        buffers[name] = createBufferInfoFromGeojson(this._gl, feature);
+      }
+    } else if (data.type === 'Feature') {
+      // Single GeoJSON feature
+      const name = data.id || data.properties?.name || 'feature';
+      buffers[name] = createBufferInfoFromGeojson(this._gl, data);
+    } else {
+      // Try to handle as TopoJSON for backward compatibility
+      for (const [name, obj] of Object.entries(data.objects || {})) {
+        buffers[name] = createBufferInfoFromTopojson(this._gl, data, obj);
+      }
     }
     return buffers;
   }
@@ -261,6 +319,62 @@ function createBufferInfoFromTopojson(gl, data, object) {
       points.push(...line[i], 0, ...line[i + 1], 1);
     }
   }
+  return twgl.createBufferInfoFromArrays(gl, {
+    a_lonLat: { numComponents: 3, data: points },
+  });
+}
+
+function createBufferInfoFromGeojson(gl, feature) {
+  let points = [];
+  const geometry = feature.geometry;
+
+  if (!geometry || !geometry.coordinates) {
+    return twgl.createBufferInfoFromArrays(gl, {
+      a_lonLat: { numComponents: 3, data: [] },
+    });
+  }
+
+  function processCoordinates(coords, isPolygon = false) {
+    if (isPolygon) {
+      // For polygons, process each ring
+      for (const ring of coords) {
+        for (let i = 0; i < ring.length - 1; i++) {
+          points.push(...ring[i], 0, ...ring[i + 1], 1);
+        }
+      }
+    } else {
+      // For LineString
+      for (let i = 0; i < coords.length - 1; i++) {
+        points.push(...coords[i], 0, ...coords[i + 1], 1);
+      }
+    }
+  }
+
+  switch (geometry.type) {
+    case 'LineString':
+      processCoordinates(geometry.coordinates);
+      break;
+    case 'MultiLineString':
+      for (const line of geometry.coordinates) {
+        processCoordinates(line);
+      }
+      break;
+    case 'Polygon':
+      processCoordinates(geometry.coordinates, true);
+      break;
+    case 'MultiPolygon':
+      for (const polygon of geometry.coordinates) {
+        processCoordinates(polygon, true);
+      }
+      break;
+    case 'Point':
+    case 'MultiPoint':
+      // Points are not drawn as lines, skip them
+      break;
+    default:
+      console.warn(`Unsupported GeoJSON geometry type: ${geometry.type}`);
+  }
+
   return twgl.createBufferInfoFromArrays(gl, {
     a_lonLat: { numComponents: 3, data: points },
   });
