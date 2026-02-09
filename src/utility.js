@@ -1,6 +1,5 @@
 export async function fetchPreloadedJson(url) {
   return fetchJson(url, {
-    mode: 'no-cors',
     credentials: 'include',
   })
 }
